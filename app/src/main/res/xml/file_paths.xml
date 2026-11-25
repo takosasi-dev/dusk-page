@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- カメラに書いてもらう一時ファイルの置き場だけを公開する。DB や写真の置き場は外に出さない。 -->
+    <cache-path name="camera" path="camera/" />
+</paths>

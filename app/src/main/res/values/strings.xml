@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  画面の中の文は Compose の側に日本語でそのまま書いている(言語が 1 つだけのアプリなので)。
+  ここには、OS の側から読まれる文だけを置く。
+-->
+<resources>
+    <string name="app_name">DuskPage</string>
+    <string name="shortcut_new_entry_short">新しい記録</string>
+    <string name="shortcut_new_entry_long">新しい記録を書く</string>
+    <string name="widget_label">連続記録</string>
+    <string name="widget_description">連続して書いた日数と、今日書いたかどうかを表示します</string>
+    <string name="reminder_channel">書くことを促す通知</string>
+    <string name="reminder_title">DuskPage</string>
+    <string name="reminder_text">今日のことを、少し書いてみませんか</string>
+</resources>

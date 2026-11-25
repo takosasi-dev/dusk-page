@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 決まった 1 つだけ。使い方で中身が変わるショートカットは使わない。 -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_add"
+        android:shortcutId="new_entry"
+        android:shortcutLongLabel="@string/shortcut_new_entry_long"
+        android:shortcutShortLabel="@string/shortcut_new_entry_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="io.github.takosasidev.duskpage.MainActivity"
+            android:targetPackage="io.github.takosasidev.duskpage">
+            <extra
+                android:name="io.github.takosasidev.duskpage.DESTINATION"
+                android:value="new_entry" />
+        </intent>
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+</shortcuts>
