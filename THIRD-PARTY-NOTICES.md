@@ -16,6 +16,7 @@
 | AndroidX DataStore Preferences | 1.1.1 | Apache-2.0 |
 | AndroidX Glance(appwidget / material3) | 1.1.0 | Apache-2.0 |
 | Zip4j | 2.11.5 | Apache-2.0 |
+| desugar_jdk_libs(com.android.tools:desugar_jdk_libs。Android 7.x で java.time などを使うための、OpenJDK 由来の写し) | 2.1.5 | GPL-2.0 with Classpath Exception |
 
 テストにだけ使う物(APK には入りません)。
 

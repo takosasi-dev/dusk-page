@@ -1,5 +1,7 @@
 package io.github.takosasidev.duskpage
 
+import android.view.ViewGroup
+import android.os.Build
 import android.app.KeyguardManager
 import android.content.Intent
 import android.graphics.Color
@@ -79,6 +81,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Android 8.1(API 27)までは、OS が画面の最初の入力欄へ勝手にフォーカスを渡し、キーボードが出る。
+        // 入れ物の側でフォーカスを受けて、入力欄には押した時だけ渡す
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            findViewById<ViewGroup>(android.R.id.content).apply {
+                isFocusable = true
+                isFocusableInTouchMode = true
+                descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
+            }
+        }
         // 日記の中身が、最近使ったアプリの一覧やスクリーンショットに写らないようにする。
         // 本文の画面だけでなく、一覧やカレンダーにも中身が出るので、全画面に掛ける。
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)

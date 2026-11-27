@@ -1,5 +1,6 @@
 package io.github.takosasidev.duskpage.notify
 
+import android.os.Build
 import android.annotation.SuppressLint
 import android.app.AlarmManager
 import android.app.NotificationChannel
@@ -80,13 +81,16 @@ class ReminderReceiver : BroadcastReceiver() {
             val manager = NotificationManagerCompat.from(context)
             if (!manager.areNotificationsEnabled()) return
 
-            context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(
-                NotificationChannel(
-                    CHANNEL_ID,
-                    context.getString(R.string.reminder_channel),
-                    NotificationManager.IMPORTANCE_DEFAULT,
-                ),
-            )
+            // チャンネルは Android 8.0(API 26)から。それより前の版には無い
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(
+                    NotificationChannel(
+                        CHANNEL_ID,
+                        context.getString(R.string.reminder_channel),
+                        NotificationManager.IMPORTANCE_DEFAULT,
+                    ),
+                )
+            }
             val open = PendingIntent.getActivity(
                 context,
                 NOTIFICATION_ID,
