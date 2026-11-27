@@ -113,6 +113,27 @@ class BackupFormatTest {
     }
 
     @Test
+    fun 記録があったはずなのに1件も読めないバックアップは取り込まない() {
+        val r = BackupFormat.parse(texts(entriesCsv = "foo,bar\r\n1,2\r\n"), 1)
+        assertIs<BackupParse.Incompatible>(r)
+        assertTrue(r.message.contains("1 件も読めません"))
+        // もともと 0 件のバックアップは、そのまま取り込める
+        val empty = BackupFormat.parse(
+            texts(manifest = BackupFormat.manifest(1, "0.1.0", at, 0, 2, 0), entriesCsv = BackupFormat.entriesCsv(emptyList())),
+            1,
+        )
+        assertIs<BackupParse.Ok>(empty)
+        assertEquals(emptyList(), empty.content.warnings)
+    }
+
+    @Test
+    fun 記録が指す写真が足りなければ注意を返す() {
+        assertNull(BackupFormat.missingPhotosWarning(entries, setOf("a-1.jpg", "b.jpg", "other.jpg")))
+        assertTrue(BackupFormat.missingPhotosWarning(entries, setOf("a-1.jpg"))!!.contains("写真 1 枚"))
+        assertNull(BackupFormat.missingPhotosWarning(emptyList(), emptySet()))
+    }
+
+    @Test
     fun 見出しが別物の_CSV_は何も読まない() {
         assertEquals(emptyList(), BackupFormat.parseEntriesCsv("foo,bar\r\n1,2\r\n"))
         assertEquals(emptyList(), BackupFormat.parseTagsCsv(""))

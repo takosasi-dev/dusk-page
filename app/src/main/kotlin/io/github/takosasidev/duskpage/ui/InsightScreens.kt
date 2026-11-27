@@ -68,7 +68,6 @@ import io.github.takosasidev.duskpage.core.Trend
 import io.github.takosasidev.duskpage.core.YearlyReview
 import io.github.takosasidev.duskpage.core.YearlyReviews
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 import java.time.YearMonth
 
 /**
@@ -171,9 +170,9 @@ private const val SLIDE_COUNT = 4
 fun YearlyScreen(vm: JournalViewModel, onBack: () -> Unit) {
     val entries = vm.entries.collectAsStateWithLifecycle().value.orEmpty()
     val tags by vm.tags.collectAsStateWithLifecycle()
-    val today = remember { LocalDate.now() }
+    val today = rememberToday()
     var year by rememberSaveable { mutableIntStateOf(today.year) }
-    val review = remember(entries, tags, year) { YearlyReviews.of(entries, tags, year, today) }
+    val review = remember(entries, tags, year, today) { YearlyReviews.of(entries, tags, year, today) }
     val pager = rememberPagerState(pageCount = { SLIDE_COUNT })
     val scope = rememberCoroutineScope()
 

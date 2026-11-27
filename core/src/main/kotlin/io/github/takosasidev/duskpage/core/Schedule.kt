@@ -4,7 +4,14 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
+
+/** 日付の変わり目。ウィジェットと画面の「今日」を、日が変わったときに取り直すために使う。 */
+object DayChange {
+    /** 次の日が始まる時刻。夏時間の切り替えで 0 時が無い日は、その日のいちばん早い時刻になる。 */
+    fun nextStart(now: ZonedDateTime): ZonedDateTime = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)
+}
 
 object ReminderRule {
     val defaultTime: LocalTime = LocalTime.of(21, 0)
@@ -31,7 +38,9 @@ object ReminderRule {
 object AutoBackupRule {
     fun isDue(enabled: Boolean, last: Instant?, now: Instant, intervalDays: Int): Boolean {
         if (!enabled) return false
-        if (last == null) return true
+        // 前回が未来になっている(端末の時計が狂っていた)ときは、待たずに取り直す。
+        // 待つと、その日時が来るまで自動バックアップが黙って止まる。
+        if (last == null || last.isAfter(now)) return true
         return !now.isBefore(last.plus(intervalDays.coerceAtLeast(1).toLong(), ChronoUnit.DAYS))
     }
 

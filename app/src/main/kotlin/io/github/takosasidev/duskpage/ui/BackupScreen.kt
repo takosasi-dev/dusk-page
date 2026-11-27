@@ -61,6 +61,7 @@ import io.github.takosasidev.duskpage.data.BackupReadResult
 import io.github.takosasidev.duskpage.data.LocalState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -121,10 +122,15 @@ fun BackupScreen(vm: JournalViewModel, onBack: () -> Unit) {
     // 設定が読めてから 1 回だけ初期値を入れる。入力のたびに保存し、欄は手元の値で動かす。
     var autoPassword by remember(localOrNull != null) { mutableStateOf(local.autoBackupPassword.orEmpty()) }
 
-    fun read(uri: Uri, pw: String?) {
+    // 取り込む直前の状態の控え(あれば、取った日時)。取り込みが終わるたびに見直す。
+    var undoAt by remember { mutableStateOf<Instant?>(null) }
+    LaunchedEffect(busy) { undoAt = withContext(Dispatchers.IO) { BackupManager.undoTime(context) } }
+
+    /** uri が null なら、取り込む直前の控えを読む。 */
+    fun read(uri: Uri?, pw: String?) {
         busy = true
         vm.launch {
-            val result = BackupManager.readBackup(context, uri, pw)
+            val result = if (uri != null) BackupManager.readBackup(context, uri, pw) else BackupManager.readUndo(context)
             busy = false
             when (result) {
                 is BackupReadResult.Ok -> {
@@ -239,6 +245,19 @@ fun BackupScreen(vm: JournalViewModel, onBack: () -> Unit) {
                         },
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text("zip を選ぶ") }
+                    undoAt?.let { at ->
+                        Text(
+                            "前に取り込んだときの、置き換える直前の記録を、この端末の中に控えてあります" +
+                                "(${stampFmt.format(at)} の時点。${BackupManager.UNDO_KEEP_DAYS} 日たつと消えます)。",
+                            style = hint,
+                            color = hintColor,
+                        )
+                        OutlinedButton(
+                            enabled = !busy,
+                            onClick = { read(null, null) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("取り込む前の状態に戻す") }
+                    }
                 }
             })
 
@@ -347,7 +366,8 @@ fun BackupScreen(vm: JournalViewModel, onBack: () -> Unit) {
                             (content.exportedAt?.let { "(${stampFmt.format(it)} に書き出し)" } ?: ""),
                     )
                     Text(
-                        "いまこの端末にある記録 $currentCount 件は消えて、バックアップの内容に置き換わります。元に戻せません。",
+                        "いまこの端末にある記録 $currentCount 件は消えて、バックアップの内容に置き換わります。" +
+                            "置き換える直前の状態は、この端末の中に ${BackupManager.UNDO_KEEP_DAYS} 日間だけ控えます。",
                         color = MaterialTheme.colorScheme.error,
                     )
                     content.warnings.forEach { Text(it, color = MaterialTheme.colorScheme.error) }

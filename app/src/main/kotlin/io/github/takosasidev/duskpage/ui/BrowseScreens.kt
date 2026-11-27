@@ -125,7 +125,7 @@ fun HomeScreen(vm: JournalViewModel, onOpen: (Long) -> Unit, onNew: () -> Unit, 
 /** 連続の日数は控えめに出す。途切れても、数字が戻るだけで何も言わない。 */
 @Composable
 private fun StreakCard(entries: List<JournalEntry>) {
-    val today = LocalDate.now()
+    val today = rememberToday()
     val dates = remember(entries) { entries.map { it.date }.toSet() }
     val streak = Streak.current(dates, today)
     val scheme = MaterialTheme.colorScheme
@@ -194,7 +194,7 @@ fun MonthSwitcher(month: YearMonth, onChange: (YearMonth) -> Unit) {
 fun CalendarScreen(vm: JournalViewModel, onOpen: (Long) -> Unit, onNewOn: (LocalDate) -> Unit) {
     val entries = vm.entries.collectAsStateWithLifecycle().value.orEmpty()
     val tags by vm.tags.collectAsStateWithLifecycle()
-    val today = remember { LocalDate.now() }
+    val today = rememberToday()
     var monthText by rememberSaveable { mutableStateOf(YearMonth.from(today).toString()) }
     var selectedText by rememberSaveable { mutableStateOf(today.toString()) }
     val month = YearMonth.parse(monthText)

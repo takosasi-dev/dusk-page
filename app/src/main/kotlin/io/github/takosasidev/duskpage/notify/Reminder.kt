@@ -52,7 +52,7 @@ object ReminderScheduler {
 }
 
 /**
- * アラームが鳴ったとき(と、端末を再起動したとき)に呼ばれる。
+ * アラームが鳴ったとき(と、端末の再起動・時計やタイムゾーンの変更のとき)に呼ばれる。
  * DB を読むので goAsync() で猶予をもらい、IO のスレッドで 1 回だけ処理する。
  */
 class ReminderReceiver : BroadcastReceiver() {
@@ -62,8 +62,9 @@ class ReminderReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             runCatching {
-                // 再起動の知らせのときは、消えたアラームを仕込み直すだけ(通知は出さない)。
-                if (intent.action != Intent.ACTION_BOOT_COMPLETED) {
+                // 通知を出すのはアラーム(action なし)のときだけ。システムの知らせのときは仕込み直すだけ
+                // (再起動でアラームは消え、タイムゾーンを変えると前の時刻のまま鳴るので、指定の時刻に合わせ直す)。
+                if (intent.action == null) {
                     val dates = JournalRepository.get(appContext).entryDates()
                     if (ReminderRule.shouldNotify(dates, LocalDate.now())) notify(appContext)
                 }

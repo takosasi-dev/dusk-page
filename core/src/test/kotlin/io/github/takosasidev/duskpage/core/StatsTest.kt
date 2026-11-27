@@ -5,6 +5,9 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.YearMonth
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -236,6 +239,36 @@ class StatsTest {
         assertTrue(AutoBackupRule.isDue(true, Instant.parse("2026-11-18T00:00:00Z"), now, 7))
         // 間隔が 0 以下でも毎回は走らせない(1 日として扱う)
         assertFalse(AutoBackupRule.isDue(true, Instant.parse("2026-11-24T12:00:00Z"), now, 0))
+    }
+
+    @Test
+    fun 前回の自動バックアップが未来の日時なら_待たずに行う() {
+        val now = Instant.parse("2026-11-25T00:00:00Z")
+        assertTrue(AutoBackupRule.isDue(true, Instant.parse("2036-01-01T00:00:00Z"), now, 7))
+        assertFalse(AutoBackupRule.isDue(false, Instant.parse("2036-01-01T00:00:00Z"), now, 7))
+    }
+
+    @Test
+    fun 次の日の始まりは_その場所の0時() {
+        val tokyo = ZoneId.of("Asia/Tokyo")
+        assertEquals(
+            ZonedDateTime.of(2026, 11, 28, 0, 0, 0, 0, tokyo),
+            DayChange.nextStart(ZonedDateTime.of(2026, 11, 27, 23, 59, 30, 0, tokyo)),
+        )
+        // ちょうど 0 時なら、その次の日
+        assertEquals(
+            ZonedDateTime.of(2026, 11, 29, 0, 0, 0, 0, tokyo),
+            DayChange.nextStart(ZonedDateTime.of(2026, 11, 28, 0, 0, 0, 0, tokyo)),
+        )
+        // 同じ瞬間でも、タイムゾーンを変えれば変わり目も変わる
+        val at = Instant.parse("2026-11-27T15:30:00Z")
+        assertEquals(Instant.parse("2026-11-28T15:00:00Z"), DayChange.nextStart(at.atZone(tokyo)).toInstant())
+        assertEquals(Instant.parse("2026-11-28T00:00:00Z"), DayChange.nextStart(at.atZone(ZoneOffset.UTC)).toInstant())
+        // 0 時が無い日(サンパウロ 2018-11-04 は 0 時に夏時間が始まり、1 時から)
+        val sp = ZoneId.of("America/Sao_Paulo")
+        val next = DayChange.nextStart(ZonedDateTime.of(2018, 11, 3, 22, 0, 0, 0, sp))
+        assertEquals(LocalDate.of(2018, 11, 4), next.toLocalDate())
+        assertEquals(LocalTime.of(1, 0), next.toLocalTime())
     }
 
     @Test

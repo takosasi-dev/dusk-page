@@ -288,8 +288,17 @@ object BackupFormat {
         // 無いタグを指す ID は捨てる(残すと、後で同じ ID のタグを作ったときに勝手に付く)。
         val entries = parseEntriesCsv(entriesText).map { e -> e.copy(tagIds = e.tagIds.filter { it in tagIds }) }
 
+        val declared = manifestValue(manifest, KEY_ENTRY_COUNT)?.trim()?.toIntOrNull()
+        // 書き出したときは記録があったのに 1 件も読めないのは、中身が壊れている。
+        // 通すと「0 件で置き換え」になり、確認を押しただけで日記が全部消える。
+        if (declared != null && declared > 0 && entries.isEmpty()) {
+            return BackupParse.Incompatible(
+                "バックアップの記録を 1 件も読めませんでした(書き出したときは $declared 件)。" +
+                    "いまの記録を守るため、取り込みを中止しました。",
+            )
+        }
+
         val warnings = buildList {
-            val declared = manifestValue(manifest, KEY_ENTRY_COUNT)?.trim()?.toIntOrNull()
             if (declared != null && declared != entries.size) {
                 add("記録の件数が合いません(書き出したときは $declared 件、読めたのは ${entries.size} 件)。読めなかった記録は取り込まれません。")
             }
@@ -314,6 +323,19 @@ object BackupFormat {
         val raw = entry ?: return null
         if (!raw.startsWith(ENTRY_PHOTOS_DIR)) return null
         return raw.removePrefix(ENTRY_PHOTOS_DIR).takeIf(ListCodec::isSafeFileName)
+    }
+
+    /**
+     * 記録が指している写真のうち、[available](zip から取り出せた物と、いま端末にある物)に無い物があれば、
+     * 取り込む前に見せる注意を返す。書き出しは写真 1 枚の失敗で止めないので、欠けた zip があり得る。
+     */
+    fun missingPhotosWarning(entries: List<JournalEntry>, available: Set<String>): String? {
+        val missing = entries.flatMap { it.photos }.toSet() - available
+        return if (missing.isEmpty()) {
+            null
+        } else {
+            "写真 ${missing.size} 枚が見つかりません(バックアップに入っていないか、読めませんでした)。その写真は表示できなくなります。"
+        }
     }
 
     /** 書き出しの画面に出す、パスワードについての注意。十分なら null。 */
