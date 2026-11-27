@@ -4,7 +4,11 @@
 
 ## [Unreleased]
 
+### Changed
+- 画面を Material 3 Expressive で作り直した(大きな見出し、まとまったリスト、気分の色のカレンダー)。material3 は 1.5.0-alpha12
+
 ### Added
+- 画面を PC の上で画像にするテスト(`gradlew testDebugUnitTest -Pshots`。Roborazzi と Robolectric)
 - 記録の作成・編集・削除(日付・題・本文・気分・タグ・写真)
 - 気分の 5 段階のアイコン、カレンダー、検索(言葉・タグ・気分)
 - 書く事に迷ったときの質問(30 問)

@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 
 package io.github.takosasidev.duskpage.ui
 
@@ -19,13 +19,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -37,20 +43,22 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -58,6 +66,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -73,8 +82,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
@@ -145,7 +159,11 @@ fun EditorScreen(entryId: Long, initialDate: LocalDate, shared: JournalViewModel
                             Icon(Icons.Filled.Delete, contentDescription = "この記録を削除")
                         }
                     }
-                    TextButton(onClick = { vm.save() }, enabled = vm.canSave) { Text("保存") }
+                    Button(
+                        onClick = { vm.save() },
+                        enabled = vm.canSave,
+                        modifier = Modifier.padding(start = 4.dp, end = 8.dp),
+                    ) { Text("保存") }
                 },
             )
         },
@@ -158,11 +176,13 @@ fun EditorScreen(entryId: Long, initialDate: LocalDate, shared: JournalViewModel
                 .imePadding()
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            // 大きな画面でも 1 行が長くなりすぎないよう、本文の幅に上限を置く
+            Column(Modifier.widthIn(max = 640.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (draft != null) {
-                OutlinedButton(onClick = { showDate = true }) {
+                FilledTonalButton(onClick = { showDate = true }) {
                     Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(Format.date(draft.date))
@@ -180,44 +200,54 @@ fun EditorScreen(entryId: Long, initialDate: LocalDate, shared: JournalViewModel
 
                 MoodSelector(draft.mood) { mood -> vm.edit { it.copy(mood = mood) } }
 
-                OutlinedTextField(
+                // 題と本文は枠で囲まず、紙に書くように見せる(読み返すときもこの画面で読むため)
+                PageField(
                     value = draft.title,
                     onValueChange = { v -> vm.edit { it.copy(title = v.take(EntryRules.MAX_TITLE)) } },
-                    label = { Text("題(任意)") },
+                    placeholder = "題(任意)",
+                    textStyle = MaterialTheme.typography.headlineSmallEmphasized,
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.padding(top = 4.dp),
                 )
-                OutlinedTextField(
+                PageField(
                     value = draft.body,
                     onValueChange = { v -> vm.edit { it.copy(body = v) } },
-                    label = { Text("本文") },
-                    minLines = 8,
-                    textStyle = LocalTextStyle.current.merge(bodyTextStyle(settings)),
+                    placeholder = "本文",
+                    textStyle = MaterialTheme.typography.bodyLarge.merge(bodyTextStyle(settings)),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.heightIn(min = 240.dp),
                 )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                TagFields(
-                    tags = tags,
-                    counts = remember(allEntries) { Tags.useCounts(allEntries.orEmpty()) },
-                    selectedIds = draft.tagIds,
-                    onChange = { ids -> vm.edit { it.copy(tagIds = ids) } },
-                    onCreate = { name ->
-                        shared.addTag(name, Tags.palette[tags.size % Tags.palette.size]) { tag ->
-                            vm.edit { it.copy(tagIds = (it.tagIds + tag.id).distinct()) }
-                        }
+                Group(
+                    null,
+                    {
+                        TagFields(
+                            tags = tags,
+                            counts = remember(allEntries) { Tags.useCounts(allEntries.orEmpty()) },
+                            selectedIds = draft.tagIds,
+                            onChange = { ids -> vm.edit { it.copy(tagIds = ids) } },
+                            onCreate = { name ->
+                                shared.addTag(name, Tags.palette[tags.size % Tags.palette.size]) { tag ->
+                                    vm.edit { it.copy(tagIds = (it.tagIds + tag.id).distinct()) }
+                                }
+                            },
+                        )
+                    },
+                    {
+                        PhotoFields(
+                            photos = draft.photos,
+                            importing = vm.importing,
+                            onPicked = { vm.addPhotos(it) },
+                            onCaptured = { vm.addPhotos(listOf(it), fromCamera = true) },
+                            onError = { vm.message = it },
+                            onOpen = { viewing = it },
+                            onRemove = { vm.removePhoto(it) },
+                        )
                     },
                 )
-
-                PhotoFields(
-                    photos = draft.photos,
-                    importing = vm.importing,
-                    onPicked = { vm.addPhotos(it) },
-                    onCaptured = { vm.addPhotos(listOf(it), fromCamera = true) },
-                    onError = { vm.message = it },
-                    onOpen = { viewing = it },
-                    onRemove = { vm.removePhoto(it) },
-                )
+                Spacer(Modifier.height(8.dp))
+            }
             }
         }
     }
@@ -296,13 +326,21 @@ private fun PromptCard(
     val used = Prompts.byId(usedId)
     if (used == null && !offer) return
     val prompt = used ?: Prompts.pick(date, skip)
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(shape = RoundedCornerShape(24.dp), color = scheme.secondaryContainer, contentColor = scheme.onSecondaryContainer) {
+        Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 16.dp, bottom = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(Icons.Outlined.Lightbulb, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text(
+                    if (used != null) "質問" else "書く事に迷ったら(${prompt.category})",
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
             Text(
-                if (used != null) "質問" else "書く事に迷ったら(${prompt.category})",
-                style = MaterialTheme.typography.labelMedium,
+                prompt.text,
+                style = MaterialTheme.typography.titleLargeEmphasized,
+                modifier = Modifier.padding(top = 8.dp, end = 12.dp),
             )
-            Text(prompt.text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 if (used != null) {
                     TextButton(onClick = { onUse(null) }) { Text("質問を外す") }
@@ -319,31 +357,70 @@ private fun PromptCard(
 /** 気分の 5 段階。任意なので、選んだ物をもう一度押すと外れる。 */
 @Composable
 private fun MoodSelector(mood: Int?, onChange: (Int?) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("気分(任意)", style = MaterialTheme.typography.labelLarge)
-        Row(Modifier.fillMaxWidth().selectableGroup()) {
-            Mood.levels.forEach { level ->
-                val selected = mood == level
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .clip(MaterialTheme.shapes.medium)
-                        .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
-                        .selectable(
-                            selected = selected,
-                            role = Role.RadioButton,
-                            onClick = { onChange(if (selected) null else level) },
+    val scheme = MaterialTheme.colorScheme
+    Surface(shape = RoundedCornerShape(24.dp), color = scheme.surfaceContainerHigh) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("気分(任意)", style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
+            Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Mood.levels.forEach { level ->
+                    val selected = mood == level
+                    // 選んだ物は気分の色の淡い地と太い字で示す(読み上げでは「選択済み」と伝わる)
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (selected) moodColor(level).copy(alpha = 0.3f) else Color.Transparent)
+                            .selectable(
+                                selected = selected,
+                                role = Role.RadioButton,
+                                onClick = { onChange(if (selected) null else level) },
+                            )
+                            .padding(vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        MoodIcon(level, iconSize = 32.dp)
+                        Text(
+                            Mood.label(level),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) FontWeight.Bold else null,
+                            color = if (selected) scheme.onSurface else scheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
                         )
-                        .padding(vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    MoodIcon(level, iconSize = 32.dp)
-                    Text(Mood.label(level), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+                    }
                 }
             }
         }
     }
+}
+
+/** 枠の無い入力欄。空のときだけ薄い字で何を書く所かを示し、読み上げには同じ名前を渡す。 */
+@Composable
+private fun PageField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    textStyle: TextStyle,
+    modifier: Modifier = Modifier,
+    singleLine: Boolean = false,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+) {
+    val style = textStyle.copy(color = MaterialTheme.colorScheme.onSurface)
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        textStyle = style,
+        singleLine = singleLine,
+        keyboardOptions = keyboardOptions,
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        modifier = modifier.fillMaxWidth().semantics { contentDescription = placeholder },
+        decorationBox = { inner ->
+            Box {
+                if (value.isEmpty()) Text(placeholder, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
+                inner()
+            }
+        },
+    )
 }
 
 /** タグ。入力の途中で、前に使ったタグをよく使う順に出す。無い名前はその場で作れる。 */
@@ -364,8 +441,8 @@ private fun TagFields(
             query = ""
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("タグ(任意)", style = MaterialTheme.typography.labelLarge)
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("タグ(任意)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             tags.filter { it.id in selectedIds }.forEach { tag ->
                 InputChip(
@@ -438,8 +515,8 @@ private fun PhotoFields(
         if (ok && uri != null) onCaptured(uri)
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("写真(任意)", style = MaterialTheme.typography.labelLarge)
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("写真(任意)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
                 enabled = !importing,
@@ -481,7 +558,7 @@ private fun PhotoFields(
                                 Icons.Filled.Close,
                                 contentDescription = "写真を外す",
                                 tint = Color.White,
-                                modifier = Modifier.background(Color.Black.copy(alpha = 0.45f), MaterialTheme.shapes.small),
+                                modifier = Modifier.background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(2.dp).size(18.dp),
                             )
                         }
                     }

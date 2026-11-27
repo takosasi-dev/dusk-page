@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -20,6 +21,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.outlined.Backup
+import androidx.compose.material.icons.outlined.Unarchive
+import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -41,7 +45,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -81,6 +87,15 @@ private fun PasswordField(value: String, label: String, onChange: (String) -> Un
         },
         modifier = Modifier.fillMaxWidth(),
     )
+}
+
+/** まとまりの頭の説明。丸いアイコンと説明の文を並べる。 */
+@Composable
+private fun SectionHead(icon: ImageVector, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        LeadingIcon(icon)
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+    }
 }
 
 /**
@@ -181,92 +196,118 @@ fun BackupScreen(vm: JournalViewModel, onBack: () -> Unit) {
         },
     ) { padding ->
         Column(
-            Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 24.dp),
         ) {
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp))
             val hint = MaterialTheme.typography.bodySmall
             val hintColor = MaterialTheme.colorScheme.onSurfaceVariant
+            // まとまりの中の 1 段。余白をそろえる
+            val inset = Modifier.padding(16.dp)
 
-            SectionTitle("zip に書き出す")
-            Text("記録・タグ・設定・写真の全部を 1 つの zip にします。日記はこの端末にしか無いので、ときどき書き出しておくと安心です。", style = hint, color = hintColor)
-            PasswordField(password, "パスワード(おすすめ)") { password = it }
-            val advice = BackupFormat.passwordAdvice(password)
-            Text(
-                advice ?: "パスワードを掛けて書き出します(AES-256)。忘れると、この zip は開けません。",
-                style = hint,
-                color = if (advice != null) MaterialTheme.colorScheme.error else hintColor,
-            )
-            Button(
-                enabled = !busy,
-                onClick = {
-                    wantEncrypted = password.isNotEmpty()
-                    AppLock.expectExternal()
-                    runCatching { create.launch(BackupManager.manualFileName()) }
-                        .onFailure { notice = "保存先を選ぶ画面を開けませんでした。" }
-                },
-            ) { Text(if (password.isEmpty()) "パスワードなしで書き出す" else "書き出す") }
-
-            SectionTitle("zip から取り込む")
-            Text("このアプリで書き出した zip を読み、いまの記録を全部置き換えます(足し合わせではありません)。", style = hint, color = hintColor)
-            OutlinedButton(
-                enabled = !busy,
-                onClick = {
-                    AppLock.expectExternal()
-                    runCatching { open.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }
-                        .onFailure { notice = "ファイルを選ぶ画面を開けませんでした。" }
-                },
-            ) { Text("zip を選ぶ") }
-
-            SectionTitle("自動バックアップ")
-            SwitchRow(
-                "自動でバックアップする",
-                "アプリを開いたときに、前回から決めた日数がたっていれば書き出します(開かない間は動きません)",
-                settings.autoBackupEnabled,
-            ) { on -> vm.updateSettings { it.copy(autoBackupEnabled = on) } }
-            Text("保存先: ${folderName ?: "まだ決まっていません"}")
-            OutlinedButton(
-                onClick = {
-                    AppLock.expectExternal()
-                    runCatching { pickTree.launch(null) }.onFailure { notice = "フォルダを選ぶ画面を開けませんでした。" }
-                },
-            ) { Text("保存先のフォルダを選ぶ") }
-            Text("間隔")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(1, 3, 7, 14, 30).forEach { days ->
-                    FilterChip(
-                        selected = settings.autoBackupIntervalDays == days,
-                        onClick = { vm.updateSettings { it.copy(autoBackupIntervalDays = days) } },
-                        label = { Text("$days 日ごと") },
+            Group("zip に書き出す", {
+                Column(inset, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SectionHead(Icons.Outlined.Archive, "記録・タグ・設定・写真の全部を 1 つの zip にします。日記はこの端末にしか無いので、ときどき書き出しておくと安心です。")
+                    PasswordField(password, "パスワード(おすすめ)") { password = it }
+                    val advice = BackupFormat.passwordAdvice(password)
+                    Text(
+                        advice ?: "パスワードを掛けて書き出します(AES-256)。忘れると、この zip は開けません。",
+                        style = hint,
+                        color = if (advice != null) MaterialTheme.colorScheme.error else hintColor,
                     )
+                    Button(
+                        enabled = !busy,
+                        onClick = {
+                            wantEncrypted = password.isNotEmpty()
+                            AppLock.expectExternal()
+                            runCatching { create.launch(BackupManager.manualFileName()) }
+                                .onFailure { notice = "保存先を選ぶ画面を開けませんでした。" }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(if (password.isEmpty()) "パスワードなしで書き出す" else "書き出す") }
                 }
-            }
-            Text("残す数(古い物から消します)")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(3, 5, 10).forEach { keep ->
-                    FilterChip(
-                        selected = settings.autoBackupKeepCount == keep,
-                        onClick = { vm.updateSettings { it.copy(autoBackupKeepCount = keep) } },
-                        label = { Text("$keep 個") },
-                    )
+            })
+
+            Group("zip から取り込む", {
+                Column(inset, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SectionHead(Icons.Outlined.Unarchive, "このアプリで書き出した zip を読み、いまの記録を全部置き換えます(足し合わせではありません)。")
+                    OutlinedButton(
+                        enabled = !busy,
+                        onClick = {
+                            AppLock.expectExternal()
+                            runCatching { open.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }
+                                .onFailure { notice = "ファイルを選ぶ画面を開けませんでした。" }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("zip を選ぶ") }
                 }
-            }
-            PasswordField(autoPassword, "自動バックアップのパスワード") { text ->
-                autoPassword = text
-                vm.updateLocal { it.copy(autoBackupPassword = text) }
-            }
-            Text(
-                if (autoPassword.isEmpty()) {
-                    "パスワードが空なので、自動バックアップは暗号化されません。保存先のフォルダを見られる人は、日記を読めます。"
-                } else {
-                    "このパスワードで暗号化します。パスワードはこの端末の中(アプリの専用領域)に保存され、バックアップの zip には入りません。"
+            })
+
+            Group(
+                "自動バックアップ",
+                {
+                    SwitchRow(
+                        "自動でバックアップする",
+                        "アプリを開いたときに、前回から決めた日数がたっていれば書き出します(開かない間は動きません)",
+                        settings.autoBackupEnabled,
+                        icon = Icons.Outlined.Backup,
+                    ) { on -> vm.updateSettings { it.copy(autoBackupEnabled = on) } }
                 },
-                style = hint,
-                color = if (autoPassword.isEmpty()) MaterialTheme.colorScheme.error else hintColor,
+                {
+                    Column(inset, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("保存先: ${folderName ?: "まだ決まっていません"}", style = MaterialTheme.typography.bodyLarge)
+                        OutlinedButton(
+                            onClick = {
+                                AppLock.expectExternal()
+                                runCatching { pickTree.launch(null) }.onFailure { notice = "フォルダを選ぶ画面を開けませんでした。" }
+                            },
+                        ) { Text("保存先のフォルダを選ぶ") }
+                    }
+                },
+                {
+                    Column(inset, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("間隔", style = MaterialTheme.typography.bodyLarge)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(1, 3, 7, 14, 30).forEach { days ->
+                                FilterChip(
+                                    selected = settings.autoBackupIntervalDays == days,
+                                    onClick = { vm.updateSettings { it.copy(autoBackupIntervalDays = days) } },
+                                    label = { Text("$days 日ごと") },
+                                )
+                            }
+                        }
+                        Text("残す数(古い物から消します)", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 4.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(3, 5, 10).forEach { keep ->
+                                FilterChip(
+                                    selected = settings.autoBackupKeepCount == keep,
+                                    onClick = { vm.updateSettings { it.copy(autoBackupKeepCount = keep) } },
+                                    label = { Text("$keep 個") },
+                                )
+                            }
+                        }
+                    }
+                },
+                {
+                    Column(inset, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PasswordField(autoPassword, "自動バックアップのパスワード") { text ->
+                            autoPassword = text
+                            vm.updateLocal { it.copy(autoBackupPassword = text) }
+                        }
+                        Text(
+                            if (autoPassword.isEmpty()) {
+                                "パスワードが空なので、自動バックアップは暗号化されません。保存先のフォルダを見られる人は、日記を読めます。"
+                            } else {
+                                "このパスワードで暗号化します。パスワードはこの端末の中(アプリの専用領域)に保存され、バックアップの zip には入りません。"
+                            },
+                            style = hint,
+                            color = if (autoPassword.isEmpty()) MaterialTheme.colorScheme.error else hintColor,
+                        )
+                    }
+                },
             )
             val last = settings.lastAutoBackupAt
-            Text("前回の自動バックアップ: ${last?.let(stampFmt::format) ?: "まだありません"}", style = hint, color = hintColor)
-            local.lastAutoBackupError?.let { Text(it, style = hint, color = MaterialTheme.colorScheme.error) }
+            GroupNote("前回の自動バックアップ: ${last?.let(stampFmt::format) ?: "まだありません"}")
+            local.lastAutoBackupError?.let { GroupNote(it, color = MaterialTheme.colorScheme.error) }
         }
     }
 
