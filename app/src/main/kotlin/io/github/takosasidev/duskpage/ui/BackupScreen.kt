@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.Backup
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material3.AlertDialog
@@ -87,6 +88,31 @@ private fun PasswordField(value: String, label: String, onChange: (String) -> Un
             }
         },
         modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+/** 取り込む zip のパスワードを聞くダイアログ。見た目だけを受け持ち、読む処理は呼ぶ側が持つ。 */
+@Composable
+internal fun PasswordAskDialog(
+    message: String,
+    password: String,
+    onPasswordChange: (String) -> Unit,
+    openEnabled: Boolean,
+    onOpen: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Outlined.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.secondary) },
+        title = { Text("パスワード") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(message)
+                PasswordField(password, "パスワード", onPasswordChange)
+            }
+        },
+        confirmButton = { TextButton(enabled = openEnabled, onClick = onOpen) { Text("開く") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("やめる") } },
     )
 }
 
@@ -331,22 +357,13 @@ fun BackupScreen(vm: JournalViewModel, onBack: () -> Unit) {
     }
 
     passwordAsk?.let { message ->
-        AlertDialog(
-            onDismissRequest = { passwordAsk = null },
-            title = { Text("パスワード") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(message)
-                    PasswordField(importPassword, "パスワード") { importPassword = it }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = !busy && importPassword.isNotEmpty(),
-                    onClick = { importUri?.let { read(it, importPassword) } },
-                ) { Text("開く") }
-            },
-            dismissButton = { TextButton(onClick = { passwordAsk = null }) { Text("やめる") } },
+        PasswordAskDialog(
+            message = message,
+            password = importPassword,
+            onPasswordChange = { importPassword = it },
+            openEnabled = !busy && importPassword.isNotEmpty(),
+            onOpen = { importUri?.let { read(it, importPassword) } },
+            onDismiss = { passwordAsk = null },
         )
     }
 
@@ -356,43 +373,41 @@ fun BackupScreen(vm: JournalViewModel, onBack: () -> Unit) {
             BackupManager.clearStaging(context)
             pending = null
         }
-        AlertDialog(
-            onDismissRequest = cancel,
-            title = { Text("この内容で置き換えますか?") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "バックアップ: 記録 ${content.entries.size} 件、タグ ${content.tags.size} 個、写真 ${result.photoCount} 枚" +
-                            (content.exportedAt?.let { "(${stampFmt.format(it)} に書き出し)" } ?: ""),
-                    )
-                    Text(
-                        "いまこの端末にある記録 $currentCount 件は消えて、バックアップの内容に置き換わります。" +
-                            "置き換える直前の状態は、この端末の中に ${BackupManager.UNDO_KEEP_DAYS} 日間だけ控えます。",
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                    content.warnings.forEach { Text(it, color = MaterialTheme.colorScheme.error) }
+        ConfirmDialog(
+            icon = Icons.Outlined.Unarchive,
+            title = "この内容で置き換えますか?",
+            confirmLabel = "置き換える",
+            dismissLabel = "やめる",
+            destructive = true,
+            confirmEnabled = !busy,
+            onConfirm = {
+                pending = null
+                busy = true
+                vm.launch {
+                    val ok = runCatching { BackupManager.restore(context, content) }.isSuccess
+                    busy = false
+                    notice = if (ok) {
+                        "取り込みました(記録 ${content.entries.size} 件)。"
+                    } else {
+                        "取り込めませんでした。いまの記録は元のまま残っています。"
+                    }
                 }
             },
-            confirmButton = {
-                TextButton(
-                    enabled = !busy,
-                    onClick = {
-                        pending = null
-                        busy = true
-                        vm.launch {
-                            val ok = runCatching { BackupManager.restore(context, content) }.isSuccess
-                            busy = false
-                            notice = if (ok) {
-                                "取り込みました(記録 ${content.entries.size} 件)。"
-                            } else {
-                                "取り込めませんでした。いまの記録は元のまま残っています。"
-                            }
-                        }
-                    },
-                ) { Text("置き換える") }
-            },
-            dismissButton = { TextButton(onClick = cancel) { Text("やめる") } },
-        )
+            onDismiss = cancel,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "バックアップ: 記録 ${content.entries.size} 件、タグ ${content.tags.size} 個、写真 ${result.photoCount} 枚" +
+                        (content.exportedAt?.let { "(${stampFmt.format(it)} に書き出し)" } ?: ""),
+                )
+                Text(
+                    "いまこの端末にある記録 $currentCount 件は消えて、バックアップの内容に置き換わります。" +
+                        "置き換える直前の状態は、この端末の中に ${BackupManager.UNDO_KEEP_DAYS} 日間だけ控えます。",
+                    color = MaterialTheme.colorScheme.error,
+                )
+                content.warnings.forEach { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        }
     }
 
     notice?.let { text ->

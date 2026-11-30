@@ -77,15 +77,23 @@ fun isDark(settings: AppSettings): Boolean = when (settings.darkMode) {
     DarkMode.DARK -> true
 }
 
+/** 壁紙の色を使うか。使えない端末(Android 11 以前)では、選んだ色(無ければ最初の色)になる。 */
+fun usesDynamicColor(settings: AppSettings): Boolean =
+    settings.themeColorMode == ThemeColorMode.DYNAMIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+/** 壁紙の色を使わないときの配色。画面とホーム画面のウィジェットで同じ物を使う。 */
+fun manualColorScheme(settings: AppSettings, dark: Boolean): ColorScheme =
+    schemeFromSeed(settings.manualThemeColor?.let { Color(it) } ?: ManualThemeColors.first().second, dark)
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DuskPageTheme(settings: AppSettings, dark: Boolean, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val scheme: ColorScheme =
-        if (settings.themeColorMode == ThemeColorMode.DYNAMIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (usesDynamicColor(settings) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         } else {
-            schemeFromSeed(settings.manualThemeColor?.let { Color(it) } ?: ManualThemeColors.first().second, dark)
+            manualColorScheme(settings, dark)
         }
     MaterialExpressiveTheme(colorScheme = scheme, content = content)
 }

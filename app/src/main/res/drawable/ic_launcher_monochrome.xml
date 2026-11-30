@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  テーマのアイコン(Android 13 以上で、壁紙の色の 1 色で描くアイコン)用。形だけが使われるので、
+  ページを面で描き、夕暮れの日と行を抜く。前景(ic_launcher_foreground)と同じ位置・大きさ。
+  使うのはアダプティブアイコン(mipmap-anydpi-v26)だけ。7.x 用の mipmap-anydpi の重ねの絵には入れない。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M40,30h28a4,4 0,0 1,4 4v40a4,4 0,0 1,-4 4h-28a4,4 0,0 1,-4 -4v-40a4,4 0,0 1,4 -4z M48,43a6,6 0,1 0,12 0a6,6 0,1 0,-12 0z M42,55h24v2.5h-24z M42,62h24v2.5h-24z M42,69h15v2.5h-15z" />
+</vector>

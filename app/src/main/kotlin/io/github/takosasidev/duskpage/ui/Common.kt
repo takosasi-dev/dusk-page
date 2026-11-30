@@ -27,6 +27,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ImageNotSupported
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -35,6 +37,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,6 +59,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -261,8 +265,9 @@ fun EntryCard(
  */
 fun LazyListScope.entriesByMonth(entries: List<JournalEntry>, tags: List<Tag>, onOpen: (Long) -> Unit) {
     entries.groupBy { YearMonth.from(it.date) }.forEach { (month, inMonth) ->
-        item(key = "month-$month") { MonthHeader(month, inMonth.size) }
-        itemsIndexed(inMonth, key = { _, e -> e.id }) { i, e ->
+        // contentType を分けると、流したときに見出しとカードがそれぞれの形の部品から使い回される
+        item(key = "month-$month", contentType = "month") { MonthHeader(month, inMonth.size) }
+        itemsIndexed(inMonth, key = { _, e -> e.id }, contentType = { _, _ -> "entry" }) { i, e ->
             EntryCard(
                 e,
                 tags,
@@ -287,6 +292,40 @@ private fun MonthHeader(month: YearMonth, count: Int) {
         )
         Text("$count 件", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+/**
+ * 確かめのダイアログの共通の形。上に記号、題、説明の順に置く。
+ * 消す・置き換えるなど元に戻せない操作([destructive])は、決める側のボタンを危険の色にする(文言でも何が起きるかを書く)。
+ * やめる側のボタンは、どれも同じ強さの文字のボタン。
+ */
+@Composable
+fun ConfirmDialog(
+    icon: ImageVector,
+    title: String,
+    confirmLabel: String,
+    dismissLabel: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    destructive: Boolean = false,
+    confirmEnabled: Boolean = true,
+    text: @Composable () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(icon, contentDescription = null, tint = if (destructive) scheme.error else scheme.secondary) },
+        title = { Text(title, textAlign = TextAlign.Center) },
+        text = text,
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                enabled = confirmEnabled,
+                colors = if (destructive) ButtonDefaults.textButtonColors(contentColor = scheme.error) else ButtonDefaults.textButtonColors(),
+            ) { Text(confirmLabel) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(dismissLabel) } },
+    )
 }
 
 /** まとまりの見出し。 */

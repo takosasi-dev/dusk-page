@@ -24,6 +24,10 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Insights
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -184,12 +188,12 @@ private object Routes {
     fun entry(id: Long = -1L, date: LocalDate? = null) = "entry/$id" + (date?.let { "?date=$it" } ?: "")
 }
 
-/** 下のナビに出す行き先。ここに無い画面では、ナビを畳む。 */
-private enum class TopLevel(val route: String, val label: String, val icon: ImageVector) {
-    HOME(Routes.HOME, "ホーム", Icons.Filled.Home),
-    CALENDAR(Routes.CALENDAR, "カレンダー", Icons.Filled.CalendarMonth),
-    INSIGHTS(Routes.INSIGHTS, "ふりかえり", Icons.Filled.Insights),
-    SETTINGS(Routes.SETTINGS, "設定", Icons.Filled.Settings),
+/** 下のナビに出す行き先。ここに無い画面では、ナビを畳む。選んだタブは塗りの記号、ほかは輪郭の記号にする。 */
+private enum class TopLevel(val route: String, val label: String, val icon: ImageVector, val outlined: ImageVector) {
+    HOME(Routes.HOME, "ホーム", Icons.Filled.Home, Icons.Outlined.Home),
+    CALENDAR(Routes.CALENDAR, "カレンダー", Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth),
+    INSIGHTS(Routes.INSIGHTS, "ふりかえり", Icons.Filled.Insights, Icons.Outlined.Insights),
+    SETTINGS(Routes.SETTINGS, "設定", Icons.Filled.Settings, Icons.Outlined.Settings),
 }
 
 @Composable
@@ -203,8 +207,9 @@ private fun AppShell(navController: NavHostController, vm: JournalViewModel) {
             AnimatedVisibility(visible = onTopLevel, enter = expandVertically(), exit = shrinkVertically()) {
                 NavigationBar {
                     TopLevel.entries.forEach { dest ->
+                        val selected = currentRoute == dest.route
                         NavigationBarItem(
-                            selected = currentRoute == dest.route,
+                            selected = selected,
                             onClick = {
                                 // 同じタブの連打と、画面が切り替わる途中に届いた 2 度目の押下を捨てる。
                                 if (currentRoute != dest.route && backStackEntry?.isFront() == true) {
@@ -215,7 +220,7 @@ private fun AppShell(navController: NavHostController, vm: JournalViewModel) {
                                     }
                                 }
                             },
-                            icon = { Icon(dest.icon, contentDescription = null) },
+                            icon = { Icon(if (selected) dest.icon else dest.outlined, contentDescription = null) },
                             label = { Text(dest.label) },
                         )
                     }

@@ -18,17 +18,21 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.AutoStories
@@ -47,6 +51,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
@@ -62,9 +67,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -102,7 +109,8 @@ fun HomeScreen(vm: JournalViewModel, onOpen: (Long) -> Unit, onNew: () -> Unit, 
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onNew,
-                icon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                // この版の ExtendedFloatingActionButton は text を読み上げから外すので、名前は icon に持たせる
+                icon = { Icon(Icons.Filled.Edit, contentDescription = "書く") },
                 text = { Text("書く") },
             )
         },
@@ -332,7 +340,9 @@ private fun RowScope.DayCell(
 /** 検索。言葉・タグ・気分を重ねて絞り込む。 */
 @Composable
 fun SearchScreen(vm: JournalViewModel, onOpen: (Long) -> Unit, onBack: () -> Unit) {
-    val entries = vm.entries.collectAsStateWithLifecycle().value.orEmpty()
+    // null は読み込み中。その間は「見つからない」の案内を出さない
+    val loaded = vm.entries.collectAsStateWithLifecycle().value
+    val entries = loaded.orEmpty()
     val tags by vm.tags.collectAsStateWithLifecycle()
     var keyword by rememberSaveable { mutableStateOf("") }
     // 記録を開いて戻っても条件が残るよう、保存できる形(文字)で持つ。
@@ -342,6 +352,7 @@ fun SearchScreen(vm: JournalViewModel, onOpen: (Long) -> Unit, onBack: () -> Uni
     val moods = ListCodec.decodeIds(moodText)
     val query = EntryQuery(keyword, tagIds.toSet(), moods.map { it.toInt() }.toSet())
     val results = remember(entries, query) { EntryFilter.apply(entries, query) }
+    val focus = LocalFocusManager.current
 
     fun toggled(ids: List<Long>, id: Long): String = ListCodec.encodeIds(if (id in ids) ids - id else ids + id)
 
@@ -366,7 +377,15 @@ fun SearchScreen(vm: JournalViewModel, onOpen: (Long) -> Unit, onBack: () -> Uni
                     onValueChange = { keyword = it },
                     placeholder = { Text("本文や題の言葉") },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (keyword.isNotEmpty()) {
+                            IconButton(onClick = { keyword = "" }) { Icon(Icons.Filled.Close, contentDescription = "言葉を消す") }
+                        }
+                    },
                     singleLine = true,
+                    // 確定のキーでキーボードを閉じ、結果を見やすくする(絞り込みは打つたびに済んでいる)
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
                     shape = RoundedCornerShape(28.dp),
                     colors = TextFieldDefaults.colors(
                         focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -378,39 +397,98 @@ fun SearchScreen(vm: JournalViewModel, onOpen: (Long) -> Unit, onBack: () -> Uni
                 )
             }
             item(key = "moods") {
-                FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Mood.levels.forEach { level ->
-                        FilterChip(
-                            selected = level.toLong() in moods,
-                            onClick = { moodText = toggled(moods, level.toLong()) },
-                            label = { Text(Mood.label(level)) },
-                            leadingIcon = { MoodIcon(level, iconSize = 18.dp) },
-                        )
-                    }
-                }
-            }
-            if (tags.isNotEmpty()) {
-                item(key = "tags") {
+                Column {
+                    FilterLabel("気分")
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        tags.forEach { tag ->
+                        Mood.levels.forEach { level ->
                             FilterChip(
-                                selected = tag.id in tagIds,
-                                onClick = { tagText = toggled(tagIds, tag.id) },
-                                label = { Text(tag.name) },
+                                selected = level.toLong() in moods,
+                                onClick = { moodText = toggled(moods, level.toLong()) },
+                                label = { Text(Mood.label(level)) },
+                                leadingIcon = { MoodIcon(level, iconSize = 18.dp) },
                             )
                         }
                     }
                 }
             }
+            if (tags.isNotEmpty()) {
+                item(key = "tags") {
+                    Column {
+                        FilterLabel("タグ")
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            tags.forEach { tag ->
+                                FilterChip(
+                                    selected = tag.id in tagIds,
+                                    onClick = { tagText = toggled(tagIds, tag.id) },
+                                    label = { Text(tag.name) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             item(key = "count") {
-                Text(
-                    if (query.isEmpty) "全 ${results.size} 件" else "${results.size} 件が見つかりました",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 8.dp, top = 8.dp),
-                )
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 8.dp, top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        if (query.isEmpty) "全 ${results.size} 件" else "${results.size} 件が見つかりました",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (!query.isEmpty) {
+                        TextButton(
+                            onClick = {
+                                keyword = ""
+                                tagText = "[]"
+                                moodText = "[]"
+                            },
+                        ) { Text("条件を外す") }
+                    }
+                }
+            }
+            if (loaded != null && results.isEmpty()) {
+                item(key = "none") {
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    ) {
+                        Column(
+                            Modifier.padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                if (entries.isEmpty()) "まだ記録がありません" else "当てはまる記録はありません",
+                                style = MaterialTheme.typography.titleMediumEmphasized,
+                            )
+                            if (entries.isNotEmpty()) {
+                                Text(
+                                    "言葉を短くするか、条件を減らしてみてください。",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                        }
+                    }
+                }
             }
             entriesByMonth(results, tags, onOpen)
         }
     }
+}
+
+/** 絞り込みの札の並びの上に置く、小さな名前。 */
+@Composable
+private fun FilterLabel(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 8.dp, top = 12.dp, bottom = 2.dp),
+    )
 }

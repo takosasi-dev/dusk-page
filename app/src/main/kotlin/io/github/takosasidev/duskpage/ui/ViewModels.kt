@@ -16,6 +16,7 @@ import io.github.takosasidev.duskpage.data.JournalRepository
 import io.github.takosasidev.duskpage.data.LocalState
 import io.github.takosasidev.duskpage.data.PhotoStore
 import io.github.takosasidev.duskpage.notify.ReminderScheduler
+import io.github.takosasidev.duskpage.widget.StreakWidget
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -44,6 +45,8 @@ class JournalViewModel(app: Application) : AndroidViewModel(app) {
     fun updateSettings(block: (AppSettings) -> AppSettings) = launch {
         repo.settingsStore.update(block)
         ReminderScheduler.sync(getApplication())
+        // ウィジェットはアプリの配色を使うので、テーマの色を変えたら描き直す。
+        StreakWidget.refresh(getApplication())
     }
 
     fun updateLocal(block: (LocalState) -> LocalState) = launch { repo.settingsStore.updateLocal(block) }

@@ -336,6 +336,7 @@ fun SettingsScreen(vm: JournalViewModel, onTags: () -> Unit, onBackup: () -> Uni
         val pickerState = rememberTimePickerState(initialHour = initial.hour, initialMinute = initial.minute, is24Hour = true)
         AlertDialog(
             onDismissRequest = { showTime = false },
+            icon = { Icon(Icons.Outlined.Schedule, contentDescription = null, tint = MaterialTheme.colorScheme.secondary) },
             title = { Text("通知の時刻") },
             text = { TimeInput(state = pickerState) },
             confirmButton = {
@@ -381,7 +382,8 @@ fun TagsScreen(vm: JournalViewModel, onBack: () -> Unit) {
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { editing = Tag(0L, "", Tags.palette[tags.size % Tags.palette.size]) },
-                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                // この版の ExtendedFloatingActionButton は text を読み上げから外すので、名前は icon に持たせる
+                icon = { Icon(Icons.Filled.Add, contentDescription = "タグを作る") },
                 text = { Text("タグを作る") },
             )
         },
@@ -393,11 +395,19 @@ fun TagsScreen(vm: JournalViewModel, onBack: () -> Unit) {
         ) {
             if (tags.isEmpty()) {
                 item(key = "empty") {
-                    Text(
-                        "タグはまだありません。右下のボタンか、記録を書く画面から作れます。",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(24.dp),
-                    )
+                    // ホームの空の案内と同じ形(丸い記号の下に、中央そろえの文)
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 40.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        LeadingIcon(Icons.AutoMirrored.Outlined.Label)
+                        Text(
+                            "タグはまだありません。右下のボタンか、記録を書く画面から作れます。",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
             }
             itemsIndexed(tags, key = { _, t -> t.id }) { i, tag ->
@@ -425,55 +435,75 @@ fun TagsScreen(vm: JournalViewModel, onBack: () -> Unit) {
     }
 
     editing?.let { target ->
-        var name by remember(target) { mutableStateOf(target.name) }
-        var color by remember(target) { mutableStateOf(Color(target.colorArgb)) }
-        val clean = Tags.normalizeName(name)
-        val duplicate = Tags.findByName(tags, clean)?.takeIf { it.id != target.id } != null
-        AlertDialog(
-            onDismissRequest = { editing = null },
-            title = { Text(if (target.id == 0L) "タグを作る" else "タグを変える") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it.take(Tags.MAX_NAME) },
-                        label = { Text("名前") },
-                        singleLine = true,
-                        isError = duplicate,
-                        supportingText = { if (duplicate) Text("同じ名前のタグがあります") },
-                    )
-                    ColorRow(Tags.palette.mapIndexed { i, argb -> "色 ${i + 1}" to Color(argb) }, color) { color = it }
-                }
+        TagEditDialog(
+            target = target,
+            tags = tags,
+            onSave = { clean, argb ->
+                if (target.id == 0L) vm.addTag(clean, argb) else vm.updateTag(target.copy(name = clean, colorArgb = argb))
+                editing = null
             },
-            confirmButton = {
-                TextButton(
-                    enabled = clean.isNotEmpty() && !duplicate,
-                    onClick = {
-                        if (target.id == 0L) vm.addTag(clean, color.toArgb()) else vm.updateTag(target.copy(name = clean, colorArgb = color.toArgb()))
-                        editing = null
-                    },
-                ) { Text("保存") }
-            },
-            dismissButton = { TextButton(onClick = { editing = null }) { Text("キャンセル") } },
+            onDismiss = { editing = null },
         )
     }
 
     deleting?.let { target ->
-        AlertDialog(
-            onDismissRequest = { deleting = null },
-            title = { Text("「${target.name}」を消しますか?") },
-            text = { Text("このタグを付けた記録からも外れます。記録そのものは消えません。") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        vm.deleteTag(target.id)
-                        deleting = null
-                    },
-                ) { Text("消す") }
+        ConfirmDialog(
+            icon = Icons.Outlined.Delete,
+            title = "「${target.name}」を消しますか?",
+            confirmLabel = "消す",
+            dismissLabel = "キャンセル",
+            destructive = true,
+            onConfirm = {
+                vm.deleteTag(target.id)
+                deleting = null
             },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("キャンセル") } },
-        )
+            onDismiss = { deleting = null },
+        ) { Text("このタグを付けた記録からも外れます。記録そのものは消えません。") }
     }
+}
+
+/**
+ * タグを作る・変えるダイアログ。上に札の見本(選んだ色と名前で、一覧や記録に出る形)、その下に名前、色の順。
+ * [onSave] には整えた名前と色を渡す。
+ */
+@Composable
+internal fun TagEditDialog(target: Tag, tags: List<Tag>, onSave: (String, Int) -> Unit, onDismiss: () -> Unit) {
+    var name by remember(target) { mutableStateOf(target.name) }
+    var color by remember(target) { mutableStateOf(Color(target.colorArgb)) }
+    val clean = Tags.normalizeName(name)
+    val duplicate = Tags.findByName(tags, clean)?.takeIf { it.id != target.id } != null
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.AutoMirrored.Outlined.Label, contentDescription = null, tint = MaterialTheme.colorScheme.secondary) },
+        title = { Text(if (target.id == 0L) "タグを作る" else "タグを変える") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 32.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("見本", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TagLabel(Tag(target.id, clean.ifEmpty { "名前" }, color.toArgb()))
+                }
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(Tags.MAX_NAME) },
+                    label = { Text("名前") },
+                    singleLine = true,
+                    isError = duplicate,
+                    supportingText = { if (duplicate) Text("同じ名前のタグがあります") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text("色", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                ColorRow(Tags.palette.mapIndexed { i, argb -> "色 ${i + 1}" to Color(argb) }, color) { color = it }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = clean.isNotEmpty() && !duplicate, onClick = { onSave(clean, color.toArgb()) }) { Text("保存") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("キャンセル") } },
+    )
 }
 
 /**

@@ -12,6 +12,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -43,8 +44,9 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Lightbulb
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
@@ -73,6 +75,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -219,33 +222,40 @@ fun EditorScreen(entryId: Long, initialDate: LocalDate, shared: JournalViewModel
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                Group(
-                    null,
-                    {
-                        TagFields(
-                            tags = tags,
-                            counts = remember(allEntries) { Tags.useCounts(allEntries.orEmpty()) },
-                            selectedIds = draft.tagIds,
-                            onChange = { ids -> vm.edit { it.copy(tagIds = ids) } },
-                            onCreate = { name ->
-                                shared.addTag(name, Tags.palette[tags.size % Tags.palette.size]) { tag ->
-                                    vm.edit { it.copy(tagIds = (it.tagIds + tag.id).distinct()) }
-                                }
-                            },
-                        )
-                    },
-                    {
-                        PhotoFields(
-                            photos = draft.photos,
-                            importing = vm.importing,
-                            onPicked = { vm.addPhotos(it) },
-                            onCaptured = { vm.addPhotos(listOf(it), fromCamera = true) },
-                            onError = { vm.message = it },
-                            onOpen = { viewing = it },
-                            onRemove = { vm.removePhoto(it) },
-                        )
-                    },
-                )
+                // 下の 2 段は draft をつかまず、タグと写真が変わったときだけ知らせる派生の値から読む
+                // (draft を直に読むと、本文の 1 文字ごとに段とその中身が作り直される)。
+                val tagCounts = remember(allEntries) { Tags.useCounts(allEntries.orEmpty()) }
+                val selectedTagIds by remember(vm) { derivedStateOf { vm.draft?.tagIds.orEmpty() } }
+                val photos by remember(vm) { derivedStateOf { vm.draft?.photos.orEmpty() } }
+                val rows = remember(vm, tags, tagCounts) {
+                    listOf<@Composable ColumnScope.() -> Unit>(
+                        {
+                            TagFields(
+                                tags = tags,
+                                counts = tagCounts,
+                                selectedIds = selectedTagIds,
+                                onChange = { ids -> vm.edit { it.copy(tagIds = ids) } },
+                                onCreate = { name ->
+                                    shared.addTag(name, Tags.palette[tags.size % Tags.palette.size]) { tag ->
+                                        vm.edit { it.copy(tagIds = (it.tagIds + tag.id).distinct()) }
+                                    }
+                                },
+                            )
+                        },
+                        {
+                            PhotoFields(
+                                photos = photos,
+                                importing = vm.importing,
+                                onPicked = { vm.addPhotos(it) },
+                                onCaptured = { vm.addPhotos(listOf(it), fromCamera = true) },
+                                onError = { vm.message = it },
+                                onOpen = { viewing = it },
+                                onRemove = { vm.removePhoto(it) },
+                            )
+                        },
+                    )
+                }
+                Group(null, rows)
                 Spacer(Modifier.height(8.dp))
             }
             }
@@ -276,37 +286,33 @@ fun EditorScreen(entryId: Long, initialDate: LocalDate, shared: JournalViewModel
     }
 
     if (showDelete) {
-        AlertDialog(
-            onDismissRequest = { showDelete = false },
-            title = { Text("この記録を削除しますか?") },
-            text = { Text("削除すると元に戻せません。添付の写真も消えます。") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDelete = false
-                        vm.delete()
-                    },
-                ) { Text("削除する") }
+        ConfirmDialog(
+            icon = Icons.Outlined.Delete,
+            title = "この記録を削除しますか?",
+            confirmLabel = "削除する",
+            dismissLabel = "キャンセル",
+            destructive = true,
+            onConfirm = {
+                showDelete = false
+                vm.delete()
             },
-            dismissButton = { TextButton(onClick = { showDelete = false }) { Text("キャンセル") } },
-        )
+            onDismiss = { showDelete = false },
+        ) { Text("削除すると元に戻せません。添付の写真も消えます。") }
     }
 
     if (showDiscard) {
-        AlertDialog(
-            onDismissRequest = { showDiscard = false },
-            title = { Text("保存せずに閉じますか?") },
-            text = { Text("書いた内容は保存されていません。") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDiscard = false
-                        vm.discard()
-                    },
-                ) { Text("保存せずに閉じる") }
+        ConfirmDialog(
+            icon = Icons.Outlined.EditNote,
+            title = "保存せずに閉じますか?",
+            confirmLabel = "保存せずに閉じる",
+            dismissLabel = "書き続ける",
+            destructive = true,
+            onConfirm = {
+                showDiscard = false
+                vm.discard()
             },
-            dismissButton = { TextButton(onClick = { showDiscard = false }) { Text("書き続ける") } },
-        )
+            onDismiss = { showDiscard = false },
+        ) { Text("書いた内容は保存されていません。") }
     }
 
     viewing?.let { name -> PhotoViewerDialog(name) { viewing = null } }

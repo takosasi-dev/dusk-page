@@ -9,6 +9,8 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
 import androidx.activity.ComponentActivity
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.test.espresso.AppNotIdleException
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -17,9 +19,29 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import android.content.Intent
+import android.widget.FrameLayout
+import androidx.glance.GlanceTheme
+import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
+import androidx.glance.appwidget.GlanceRemoteViews
+import androidx.glance.color.ColorProviders as GlanceColors
+import androidx.glance.material3.ColorProviders
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import io.github.takosasidev.duskpage.core.Streak
+import io.github.takosasidev.duskpage.ui.PasswordAskDialog
+import io.github.takosasidev.duskpage.ui.TagEditDialog
+import io.github.takosasidev.duskpage.ui.manualColorScheme
+import io.github.takosasidev.duskpage.widget.StreakWidgetContent
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.graphics.toArgb
@@ -183,6 +205,7 @@ class ScreenshotTest {
         1L
     }
 
+    @OptIn(ExperimentalRoborazziApi::class)
     @Test
     fun 画面を撮る() {
         val app = ApplicationProvider.getApplicationContext<Application>()
@@ -210,6 +233,17 @@ class ScreenshotTest {
             "backup" to { BackupScreen(vm) {} },
             "onboarding" to { OnboardingScreen(canLock = true) {} },
         )
+        // 画面から開けないダイアログは、そのまま置いて撮る(下の「ダイアログ」の所だけで使う)
+        val dialogs = mapOf<String, @Composable () -> Unit>(
+            "password" to {
+                PasswordAskDialog("このバックアップにはパスワードが掛かっています。", "", {}, openEnabled = false, onOpen = {}, onDismiss = {})
+            },
+            "tag-new" to {
+                TagEditDialog(Tag(0L, "", io.github.takosasidev.duskpage.core.Tags.palette[2]), vm.tags.value, { _, _ -> }, {})
+            },
+            "tag-edit" to { TagEditDialog(vm.tags.value.first(), vm.tags.value, { _, _ -> }, {}) },
+        )
+        val fabNames = mapOf("home" to "書く", "tags" to "タグを作る")
         // 縦に長い画面は、下まで送った所も撮る
         val tall = setOf("home", "entry", "insights", "settings", "backup", "calendar")
 
@@ -230,11 +264,23 @@ class ScreenshotTest {
                 // key で画面ごとに状態を作り直す(前の画面の remember と ViewModel を持ち越さない)
                 key(name, seedColor, themeMode, dark) {
                     val owner = remember { FreshOwner(app) }
-                    CompositionLocalProvider(LocalViewModelStoreOwner provides owner) { screens[name]?.invoke() }
+                    // 押した跡の波紋は Robolectric では終わらず、以後の待ちが毎回切れる(1 回 1 分)ので、撮るときは出さない
+                    CompositionLocalProvider(
+                        LocalViewModelStoreOwner provides owner,
+                        LocalRippleConfiguration provides null,
+                    ) { (screens[name] ?: dialogs[name])?.invoke() }
                 }
             }
         }
-        fun shoot(file: String, waitText: String? = null) {
+        // 波紋を切っても待ちが切れることがあれば、記録して進む(撮るのが目的。画像は人が見て確かめる)。
+        fun idleOrNote(file: String) {
+            try {
+                compose.waitForIdle()
+            } catch (e: AppNotIdleException) {
+                println("SHOT $file: 待ちが切れた ${e.javaClass.simpleName}")
+            }
+        }
+        fun settle(file: String, waitText: String? = null) {
             // Room は別のスレッドで読むので、その画面が使う物が届くまで待つ
             runCatching {
                 compose.waitUntil(20_000) {
@@ -243,8 +289,17 @@ class ScreenshotTest {
                 }
             }.onFailure { println("SHOT $file: 届かない entries=${vm.entries.value?.size} wait=$waitText") }
             compose.mainClock.advanceTimeBy(1_000) // 数字の入れ替わりや写真の読み込みを終わらせる
-            compose.waitForIdle()
+            idleOrNote(file)
+        }
+        fun shoot(file: String, waitText: String? = null) {
+            settle(file, waitText)
             compose.onRoot().captureRoboImage("build/outputs/roborazzi/$file.png")
+        }
+        // ダイアログは別の窓なので、窓を全部重ねて撮る
+        fun shootWindows(file: String) {
+            compose.mainClock.advanceTimeBy(1_000)
+            idleOrNote(file)
+            captureScreenRoboImage("build/outputs/roborazzi/$file.png")
         }
         fun waitFor(n: String) = when (n) {
             "entry" -> "川沿いの夕焼け"
@@ -256,6 +311,8 @@ class ScreenshotTest {
             name = n
             val suffix = if (d) "dark" else "light"
             shoot("$n-$suffix", waitFor(n))
+            // 文字付きの浮いたボタンは、読み上げで名前が付いた押せる要素になっていること(画像とは別に、毎回確かめる)
+            fabNames[n]?.let { label -> compose.onNode(hasContentDescription(label) and hasClickAction()).assertExists() }
             if (n in tall) {
                 repeat(3) { compose.onRoot().performTouchInput { swipeUp() } }
                 shoot("$n-$suffix-bottom")
@@ -276,6 +333,22 @@ class ScreenshotTest {
             shoot("$n-dynamic-${if (d) "dark" else "light"}", waitFor(n))
         }
         themeMode = ThemeColorMode.MANUAL
+        // ダイアログ。削除の確かめは、画面のボタンを押して開く(開き方も確かめる)
+        for (d in listOf(false, true)) {
+            dark = d
+            val suffix = if (d) "dark" else "light"
+            name = "entry"
+            settle("dialog-delete", waitFor("entry"))
+            compose.onNodeWithContentDescription("この記録を削除").performClick()
+            shootWindows("dialog-delete-$suffix")
+            // 入力欄のあるダイアログは、Robolectric では待ちが終わらず 1 枚ごとに 1 分かかる。撮るとき(-Pshots)だけ回す
+            if (System.getProperty("roborazzi.test.record") != "true") continue
+            for (n in dialogs.keys) {
+                name = n
+                settle("dialog-$n")
+                shootWindows("dialog-$n-$suffix")
+            }
+        }
         // 色の候補ごとの見え方(気分の色やタグの色とぶつからないか)
         dark = false
         for ((label, c) in listOf("brick" to ManualThemeColors[3].second.toArgb(), "moss" to ManualThemeColors[5].second.toArgb())) {
@@ -284,6 +357,59 @@ class ScreenshotTest {
             shoot("home-$label-light")
             name = "entry"
             shoot("entry-$label-light", waitFor("entry"))
+        }
+    }
+
+    /**
+     * ホーム画面のウィジェット。Glance の中身を RemoteViews にし、それを普通の View に広げて撮る
+     * (ホーム画面のアプリが行うのと同じ広げ方)。大きさは 3×1 のマスのおおよそ。
+     */
+    @OptIn(ExperimentalGlanceRemoteViewsApi::class)
+    @Test
+    fun ウィジェットを撮る() {
+        val activity = compose.activity
+        val today = LocalDate.now()
+        val written = (0L..11L).map { today.minusDays(it) }.toSet()
+        val brick = AppSettings(manualThemeColor = ManualThemeColors[3].second.toArgb())
+        val cases = listOf<Triple<String, GlanceColors?, Set<LocalDate>>>(
+            Triple("widget-light", ColorProviders(manualColorScheme(AppSettings(), dark = false)), written),
+            Triple("widget-dark", ColorProviders(manualColorScheme(AppSettings(), dark = true)), written),
+            Triple("widget-notyet-light", ColorProviders(manualColorScheme(AppSettings(), dark = false)), written - today),
+            Triple("widget-brick-light", ColorProviders(manualColorScheme(brick, dark = false)), written),
+            // null は Glance の動的な色(壁紙に合わせる設定のとき)
+            Triple("widget-dynamic-light", null, written),
+        )
+        val widthDp = 320
+        val heightDp = 100
+        for ((file, colors, dates) in cases) {
+            val streak = Streak.current(dates, today).toString()
+            val status = Streak.todayStatus(dates, today)
+            val newEntry = Intent(activity, MainActivity::class.java)
+            val views = runBlocking {
+                GlanceRemoteViews().compose(activity, DpSize(widthDp.dp, heightDp.dp)) {
+                    if (colors != null) {
+                        GlanceTheme(colors) { StreakWidgetContent(streak, status, newEntry) }
+                    } else {
+                        GlanceTheme { StreakWidgetContent(streak, status, newEntry) }
+                    }
+                }.remoteViews
+            }
+            lateinit var frame: FrameLayout
+            compose.runOnUiThread {
+                val density = activity.resources.displayMetrics.density
+                frame = FrameLayout(activity).apply { setBackgroundColor(android.graphics.Color.rgb(0x8A, 0x93, 0xA6)) }
+                val widget = views.apply(activity, frame)
+                frame.addView(
+                    widget,
+                    FrameLayout.LayoutParams((widthDp * density).toInt(), (heightDp * density).toInt()).apply {
+                        val margin = (16 * density).toInt()
+                        setMargins(margin, margin, margin, margin)
+                    },
+                )
+                activity.setContentView(frame, android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
+            compose.waitForIdle()
+            frame.captureRoboImage("build/outputs/roborazzi/$file.png")
         }
     }
 }

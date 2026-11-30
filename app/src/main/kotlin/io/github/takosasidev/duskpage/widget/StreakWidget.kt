@@ -10,31 +10,37 @@ import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
+import androidx.glance.ImageProvider
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 // Intent を直接渡せる actionStartActivity は glance-appwidget の側にある。同じ名前なので別名を付ける。
 import androidx.glance.appwidget.action.actionStartActivity as actionStartActivityIntent
-import androidx.glance.appwidget.appWidgetBackground
-import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.components.FilledButton
+import androidx.glance.appwidget.components.Scaffold
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.updateAll
-import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.padding
+import androidx.glance.material3.ColorProviders
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import io.github.takosasidev.duskpage.MainActivity
+import io.github.takosasidev.duskpage.R
+import io.github.takosasidev.duskpage.core.AppSettings
 import io.github.takosasidev.duskpage.core.DayChange
 import io.github.takosasidev.duskpage.core.Streak
 import io.github.takosasidev.duskpage.data.JournalRepository
+import io.github.takosasidev.duskpage.ui.manualColorScheme
+import io.github.takosasidev.duskpage.ui.usesDynamicColor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZonedDateTime
@@ -103,15 +109,28 @@ object StreakWidget : GlanceAppWidget() {
         val dates = runCatching { JournalRepository.get(context).entryDates() }.getOrNull()
         val streak = dates?.let { Streak.current(it, today).toString() } ?: "-"
         val status = dates?.let { Streak.todayStatus(it, today) } ?: "-"
+        // アプリと同じ配色にする。壁紙に合わせる設定なら、Glance の動的な色をそのまま使う。
+        val settings = runCatching { JournalRepository.get(context).settings.first() }.getOrNull() ?: AppSettings()
+        val colors = if (usesDynamicColor(settings)) {
+            null
+        } else {
+            ColorProviders(light = manualColorScheme(settings, dark = false), dark = manualColorScheme(settings, dark = true))
+        }
         scheduleDayChange(context)
         // action を付けるのは、全体を押したときの Intent と区別するため(PendingIntent は extras を見比べない)。
         val newEntry = Intent(context, MainActivity::class.java)
             .setAction(ACTION_NEW_ENTRY)
             .putExtra(MainActivity.EXTRA_DESTINATION, MainActivity.DEST_NEW_ENTRY)
-        provideContent { Body(streak, status, newEntry) }
+        provideContent {
+            if (colors != null) {
+                GlanceTheme(colors) { StreakWidgetContent(streak, status, newEntry) }
+            } else {
+                GlanceTheme { StreakWidgetContent(streak, status, newEntry) }
+            }
+        }
     }
 
-    /** 記録を保存・削除・取り込みした後と、日が変わったときに呼ぶ。呼ばないと、次の定期の更新(30 分ごと)まで古いまま。 */
+    /** 記録を保存・削除・取り込みした後、日が変わったとき、配色を変えた後に呼ぶ。呼ばないと、次の定期の更新(30 分ごと)まで古いまま。 */
     suspend fun refresh(context: Context) {
         runCatching { updateAll(context) }
     }
@@ -119,48 +138,44 @@ object StreakWidget : GlanceAppWidget() {
 
 private const val ACTION_NEW_ENTRY = "io.github.takosasidev.duskpage.widget.NEW_ENTRY"
 
+/**
+ * ウィジェットの中身。アプリのホームの「連続記録」のカードと同じ並び(大きな日数・小さな状態)にする。
+ * 地と角の丸みは Glance の Scaffold に任せる(Android 12 以上ではホーム画面の丸みにそろう)。
+ * 色は外側の GlanceTheme から取る(撮影のテストからも同じ物を呼ぶため、テーマはここで決めない)。
+ */
 @Composable
-private fun Body(streak: String, status: String, newEntry: Intent) {
-    GlanceTheme {
+internal fun StreakWidgetContent(streak: String, status: String, newEntry: Intent) {
+    val colors = GlanceTheme.colors
+    Scaffold(
+        backgroundColor = colors.widgetBackground,
+        horizontalPadding = 16.dp,
+        modifier = GlanceModifier.clickable(actionStartActivity<MainActivity>()),
+    ) {
         Row(
-            modifier = GlanceModifier
-                .fillMaxSize()
-                .appWidgetBackground()
-                .background(GlanceTheme.colors.widgetBackground)
-                .cornerRadius(16.dp)
-                .padding(horizontal = 14.dp, vertical = 10.dp)
-                .clickable(actionStartActivity<MainActivity>()),
+            modifier = GlanceModifier.fillMaxSize().padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = GlanceModifier.defaultWeight()) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    val unit = TextStyle(color = colors.onSecondaryContainer, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    Text("連続 ", style = unit, maxLines = 1, modifier = GlanceModifier.padding(bottom = 4.dp))
+                    Text(
+                        streak,
+                        style = TextStyle(color = colors.onSecondaryContainer, fontSize = 28.sp, fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                    )
+                    Text(" 日", style = unit, maxLines = 1, modifier = GlanceModifier.padding(bottom = 4.dp))
+                }
                 Text(
-                    text = "連続 $streak 日",
-                    style = TextStyle(
-                        color = GlanceTheme.colors.onSurface,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                    ),
-                    maxLines = 1,
-                )
-                Text(
-                    text = status,
-                    style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 13.sp),
+                    status,
+                    style = TextStyle(color = colors.onSurfaceVariant, fontSize = 12.sp),
                     maxLines = 1,
                 )
             }
-            Text(
+            FilledButton(
                 text = "書く",
-                style = TextStyle(
-                    color = GlanceTheme.colors.onPrimary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                ),
-                maxLines = 1,
-                modifier = GlanceModifier
-                    .background(GlanceTheme.colors.primary)
-                    .cornerRadius(14.dp)
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
-                    .clickable(actionStartActivityIntent(newEntry)),
+                onClick = actionStartActivityIntent(newEntry),
+                icon = ImageProvider(R.drawable.ic_shortcut_add),
             )
         }
     }
